@@ -33,7 +33,12 @@ player_move_left:
             call player_set_left_facing
             ld a, (RAM_PLAYER_X)
             or a
-            jr z, player_update_vertical
+            jr nz, player_try_move_left
+            call stage_try_retreat
+            jp c, player_update_trigger
+            jr player_update_vertical
+
+player_try_move_left:
             ld b, a
             call player_check_left_collision
             jr c, player_update_vertical
@@ -46,7 +51,12 @@ player_check_right:
             call player_set_right_facing
             ld a, (RAM_PLAYER_X)
             cp SCREEN_PIXELS_X - 8
-            jr z, player_update_vertical
+            jr nz, player_try_move_right
+            call stage_try_advance
+            jp c, player_update_trigger
+            jr player_update_vertical
+
+player_try_move_right:
             ld b, a
             call player_check_right_collision
             jr c, player_update_vertical
@@ -133,6 +143,7 @@ player_check_ceiling:
 player_update_trigger:
             call player_update_attack
             call enemy_update
+            call enemy2_update
             ld a, (RAM_PLAYER_TIMER)
             or a
             jr z, player_update_action
@@ -249,10 +260,19 @@ enemy_update:
             dec a
             ld (RAM_ENEMY_RESPAWN_TIMER), a
             ret nz
-            call reset_stage_entities
+            ld a, 2
+            ld (RAM_STAGE_RESET_TIMER), a
+            call spawn_enemy_1
             ret
 
 enemy_update_active:
+            ld a, (RAM_ENEMY_HURT_TIMER)
+            or a
+            jr z, enemy_update_reset_gate
+            dec a
+            ld (RAM_ENEMY_HURT_TIMER), a
+
+enemy_update_reset_gate:
 
             ld a, (RAM_STAGE_RESET_TIMER)
             or a
@@ -262,9 +282,16 @@ enemy_update_active:
             ret
 
 enemy_update_live:
-
+            call enemy_apply_gravity
+            jr nc, enemy_update_contact_only
             call enemy_patrol
+
+enemy_update_contact_only:
             call enemy_check_player_contact
+
+            ld a, (RAM_ENEMY_HURT_TIMER)
+            or a
+            ret nz
 
             ld a, (RAM_ATTACK_ACTIVE)
             or a
@@ -286,10 +313,7 @@ enemy_update_live:
             cp 16
             ret nc
 
-            xor a
-            ld (RAM_ENEMY_ACTIVE), a
-            ld a, ENEMY_RESPAWN_TICKS
-            ld (RAM_ENEMY_RESPAWN_TIMER), a
+            call enemy_take_hit
             ret
 
 enemy_check_player_contact:
@@ -316,10 +340,56 @@ enemy_check_player_contact:
             call player_take_damage
             ret
 
+enemy_apply_gravity:
+            ld a, (RAM_ENEMY_X)
+            add a, 1
+            ld e, a
+            ld a, (RAM_ENEMY_Y)
+            add a, 8
+            call collision_map_test
+            or a
+            jr nz, enemy_ground_hit
+
+            ld a, (RAM_ENEMY_X)
+            add a, 6
+            ld e, a
+            ld a, (RAM_ENEMY_Y)
+            add a, 8
+            call collision_map_test
+            or a
+            jr nz, enemy_ground_hit
+
+            ld a, (RAM_ENEMY_Y)
+            inc a
+            ld (RAM_ENEMY_Y), a
+            or a
+            ret
+
+enemy_ground_hit:
+            ld a, (RAM_ENEMY_Y)
+            add a, 8
+            and $F8
+            sub 8
+            ld (RAM_ENEMY_Y), a
+            scf
+            ret
+
 enemy_patrol:
             ld a, (RAM_FRAME_COUNTER)
+            ld b, a
+            ld a, (RAM_STAGE_ID)
+            or a
+            ld a, b
+            jr z, enemy_patrol_stage1
+            and $01
+            ret nz
+            jr enemy_patrol_step
+
+enemy_patrol_stage1:
             and $03
             ret nz
+
+enemy_patrol_step:
 
             ld a, (RAM_ENEMY_DIR)
             or a
@@ -396,6 +466,283 @@ enemy_can_move_right:
 
 enemy_move_blocked:
             scf
+            ret
+
+enemy_take_hit:
+            ld a, ENEMY_HURT_TICKS
+            ld (RAM_ENEMY_HURT_TIMER), a
+            ld a, (RAM_PLAYER_FACING)
+            or a
+            jr z, enemy_knock_left
+            ld a, (RAM_ENEMY_X)
+            add a, ENEMY_KNOCKBACK_X
+            cp SCREEN_PIXELS_X - 8
+            jr c, enemy_store_knockback
+            ld a, SCREEN_PIXELS_X - 8
+            jr enemy_store_knockback
+
+enemy_knock_left:
+            ld a, (RAM_ENEMY_X)
+            sub ENEMY_KNOCKBACK_X
+            jr nc, enemy_store_knockback
+            xor a
+
+enemy_store_knockback:
+            ld (RAM_ENEMY_X), a
+            ld a, (RAM_ENEMY_HP)
+            dec a
+            ld (RAM_ENEMY_HP), a
+            ret nz
+            xor a
+            ld (RAM_ENEMY_ACTIVE), a
+            ld a, ENEMY_RESPAWN_TICKS
+            ld (RAM_ENEMY_RESPAWN_TIMER), a
+            ret
+
+enemy2_update:
+            ld a, (RAM_ENEMY2_ACTIVE)
+            or a
+            jr nz, enemy2_update_active
+            ld a, (RAM_ENEMY2_RESPAWN_TIMER)
+            or a
+            ret z
+            dec a
+            ld (RAM_ENEMY2_RESPAWN_TIMER), a
+            ret nz
+            ld a, 2
+            ld (RAM_STAGE_RESET_TIMER), a
+            call spawn_enemy_2
+            ret
+
+enemy2_update_active:
+            ld a, (RAM_ENEMY2_HURT_TIMER)
+            or a
+            jr z, enemy2_update_reset_gate
+            dec a
+            ld (RAM_ENEMY2_HURT_TIMER), a
+
+enemy2_update_reset_gate:
+            ld a, (RAM_STAGE_RESET_TIMER)
+            or a
+            jr z, enemy2_update_live
+            ret
+
+enemy2_update_live:
+            call enemy2_apply_gravity
+            jr nc, enemy2_update_contact_only
+            call enemy2_patrol
+
+enemy2_update_contact_only:
+            call enemy2_check_player_contact
+
+            ld a, (RAM_ENEMY2_HURT_TIMER)
+            or a
+            ret nz
+
+            ld a, (RAM_ATTACK_ACTIVE)
+            or a
+            ret z
+
+            ld a, (RAM_ATTACK_X)
+            ld b, a
+            ld a, (RAM_ENEMY2_X)
+            sub b
+            add a, 8
+            cp 16
+            ret nc
+
+            ld a, (RAM_ATTACK_Y)
+            ld b, a
+            ld a, (RAM_ENEMY2_Y)
+            sub b
+            add a, 8
+            cp 16
+            ret nc
+
+            call enemy2_take_hit
+            ret
+
+enemy2_check_player_contact:
+            ld a, (RAM_PLAYER_INVULN)
+            or a
+            ret nz
+
+            ld a, (RAM_PLAYER_X)
+            ld b, a
+            ld a, (RAM_ENEMY2_X)
+            sub b
+            add a, 8
+            cp 16
+            ret nc
+
+            ld a, (RAM_PLAYER_Y)
+            ld b, a
+            ld a, (RAM_ENEMY2_Y)
+            sub b
+            add a, 8
+            cp 16
+            ret nc
+
+            call player_take_damage
+            ret
+
+enemy2_apply_gravity:
+            ld a, (RAM_ENEMY2_X)
+            add a, 1
+            ld e, a
+            ld a, (RAM_ENEMY2_Y)
+            add a, 8
+            call collision_map_test
+            or a
+            jr nz, enemy2_ground_hit
+
+            ld a, (RAM_ENEMY2_X)
+            add a, 6
+            ld e, a
+            ld a, (RAM_ENEMY2_Y)
+            add a, 8
+            call collision_map_test
+            or a
+            jr nz, enemy2_ground_hit
+
+            ld a, (RAM_ENEMY2_Y)
+            inc a
+            ld (RAM_ENEMY2_Y), a
+            or a
+            ret
+
+enemy2_ground_hit:
+            ld a, (RAM_ENEMY2_Y)
+            add a, 8
+            and $F8
+            sub 8
+            ld (RAM_ENEMY2_Y), a
+            scf
+            ret
+
+enemy2_patrol:
+            ld a, (RAM_FRAME_COUNTER)
+            ld b, a
+            ld a, (RAM_STAGE_ID)
+            or a
+            ld a, b
+            jr z, enemy2_patrol_stage1
+            and $01
+            ret nz
+            jr enemy2_patrol_step
+
+enemy2_patrol_stage1:
+            and $03
+            ret nz
+
+enemy2_patrol_step:
+
+            ld a, (RAM_ENEMY2_DIR)
+            or a
+            jr z, enemy2_move_left
+
+            call enemy2_can_move_right
+            jr c, enemy2_flip_left
+            ld a, (RAM_ENEMY2_X)
+            inc a
+            ld (RAM_ENEMY2_X), a
+            ret
+
+enemy2_flip_left:
+            xor a
+            ld (RAM_ENEMY2_DIR), a
+            ret
+
+enemy2_move_left:
+            call enemy2_can_move_left
+            jr c, enemy2_flip_right
+            ld a, (RAM_ENEMY2_X)
+            dec a
+            ld (RAM_ENEMY2_X), a
+            ret
+
+enemy2_flip_right:
+            ld a, 1
+            ld (RAM_ENEMY2_DIR), a
+            ret
+
+enemy2_can_move_left:
+            ld a, (RAM_ENEMY2_X)
+            or a
+            jr z, enemy2_move_blocked
+            sub 1
+            ld e, a
+            ld a, (RAM_ENEMY2_Y)
+            add a, 7
+            call collision_map_test
+            or a
+            jr nz, enemy2_move_blocked
+            ld a, (RAM_ENEMY2_X)
+            sub 1
+            ld e, a
+            ld a, (RAM_ENEMY2_Y)
+            add a, 8
+            call collision_map_test
+            or a
+            jr z, enemy2_move_blocked
+            or a
+            ret
+
+enemy2_can_move_right:
+            ld a, (RAM_ENEMY2_X)
+            cp SCREEN_PIXELS_X - 8
+            jr z, enemy2_move_blocked
+            add a, 8
+            ld e, a
+            ld a, (RAM_ENEMY2_Y)
+            add a, 7
+            call collision_map_test
+            or a
+            jr nz, enemy2_move_blocked
+            ld a, (RAM_ENEMY2_X)
+            add a, 8
+            ld e, a
+            ld a, (RAM_ENEMY2_Y)
+            add a, 8
+            call collision_map_test
+            or a
+            jr z, enemy2_move_blocked
+            or a
+            ret
+
+enemy2_move_blocked:
+            scf
+            ret
+
+enemy2_take_hit:
+            ld a, ENEMY_HURT_TICKS
+            ld (RAM_ENEMY2_HURT_TIMER), a
+            ld a, (RAM_PLAYER_FACING)
+            or a
+            jr z, enemy2_knock_left
+            ld a, (RAM_ENEMY2_X)
+            add a, ENEMY_KNOCKBACK_X
+            cp SCREEN_PIXELS_X - 8
+            jr c, enemy2_store_knockback
+            ld a, SCREEN_PIXELS_X - 8
+            jr enemy2_store_knockback
+
+enemy2_knock_left:
+            ld a, (RAM_ENEMY2_X)
+            sub ENEMY_KNOCKBACK_X
+            jr nc, enemy2_store_knockback
+            xor a
+
+enemy2_store_knockback:
+            ld (RAM_ENEMY2_X), a
+            ld a, (RAM_ENEMY2_HP)
+            dec a
+            ld (RAM_ENEMY2_HP), a
+            ret nz
+            xor a
+            ld (RAM_ENEMY2_ACTIVE), a
+            ld a, ENEMY_RESPAWN_TICKS
+            ld (RAM_ENEMY2_RESPAWN_TIMER), a
             ret
 
 player_update_invulnerability:
