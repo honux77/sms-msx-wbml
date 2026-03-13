@@ -1,0 +1,44 @@
+; Wonder Boy in Monster Land SMS preliminary labels
+;
+; Prefix conventions:
+;   rom_  confirmed or likely ROM routine/data
+;   ram_  confirmed or likely RAM variable
+;   unk_  known address, unknown purpose
+
+0x0000 rom_reset_entry
+0x0038 rom_rst_38_handler
+0x0066 rom_nmi_handler
+0x00D4 rom_wait_for_frame
+0x00E7 rom_main_state_dispatch
+0x0100 rom_irq_entry_candidate
+0x02B9 rom_input_update
+0x03FE rom_upload_sprite_sat
+0x0459 rom_build_sprite_sat
+0x07C8 rom_update_object_tables
+0x1022 rom_player_update
+0x1738 rom_check_forward_collision
+0x1808 rom_handle_jump_button
+0x1861 rom_handle_attack_button
+0x1962 rom_apply_vertical_motion
+0x503A rom_nmi_entry_candidate
+
+0xC090 ram_main_state
+0xC091 ram_substate
+0xC095 ram_area_or_room_id
+0xC096 ram_frame_semaphore
+0xC097 ram_input_hold_1
+0xC098 ram_input_edge_1
+0xC106 ram_camera_or_world_x_tile
+0xC107 ram_camera_or_world_x_tile_shifted
+0xC10A ram_scroll_accum_x
+0xC10C ram_scroll_accum_y_or_secondary
+0xC111 ram_player_screen_y
+0xC112 ram_player_screen_x
+0xC113 ram_axis_select_for_sprite_upload
+0xC400 ram_player_object
+0xC401 ram_player_action_state
+0xC407 ram_player_world_x
+0xC40A ram_player_world_y
+0xC413 ram_player_velocity_or_delta
+0xC41A ram_vram_update_busy
+0xC0A0 ram_async_event_flag
