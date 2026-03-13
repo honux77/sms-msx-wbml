@@ -40,7 +40,8 @@ Exit criteria:
 
 Current status:
 - A minimal `sjasmplus`-built cartridge ROM skeleton exists and boots through BIOS-oriented startup code.
-- The current skeleton validates build tooling and a frame loop, but still uses text-mode output instead of a game-oriented VDP layer.
+- The current skeleton now has a simple VDP-oriented frame loop with tile and sprite marker rendering.
+- Rendering still relies on BIOS helpers and is not yet using a game-ready shadow-buffer architecture.
 
 ### Phase 4: Vertical Slice
 - Implement first-stage map streaming or loading.
