@@ -24,26 +24,40 @@ vdp_init:
             ld bc, 8
             call LDIRVM
 
+            ld hl, attack_pattern
+            ld de, SPRITE_PTN_TABLE + (SPRITE_PATTERN_ATTACK * 8)
+            ld bc, 8
+            call LDIRVM
+
+            ld hl, enemy_pattern
+            ld de, SPRITE_PTN_TABLE + (SPRITE_PATTERN_ENEMY * 8)
+            ld bc, 8
+            call LDIRVM
+
             ld hl, RAM_SAT_SHADOW
             ld de, SPRITE_ATTR_TABLE
-            ld bc, 5
+            ld bc, 13
             call LDIRVM
 
             call vdp_fill_background
             ret
 
 vdp_fill_background:
-            ld hl, checkerboard_map
+            ld hl, (RAM_STAGE_NAME_PTR)
             ld de, NAME_TABLE
             ld bc, SCREEN_COLUMNS * SCREEN_ROWS
             call LDIRVM
 
-            ld a, $F1
+            ld a, $11
             ld hl, COLOR_TABLE
+            ld bc, 32
+            call FILVRM
+            ld a, $F4
+            ld hl, COLOR_TABLE + 1
             ld bc, 1
             call FILVRM
-            ld a, $81
-            ld hl, COLOR_TABLE + 1
+            ld a, $E1
+            ld hl, COLOR_TABLE + 2
             ld bc, 1
             call FILVRM
             ret
@@ -52,24 +66,68 @@ render_frame:
             call update_sprite_shadow
             ld hl, RAM_SAT_SHADOW
             ld de, SPRITE_ATTR_TABLE
-            ld bc, 5
+            ld bc, 13
             call LDIRVM
+            call render_debug_hud
             ret
 
 update_sprite_shadow:
+            ld hl, RAM_SAT_SHADOW
+
             ld a, (RAM_PLAYER_Y)
-            ld (RAM_SAT_SHADOW + 0), a
+            ld (hl), a
+            inc hl
             ld a, (RAM_PLAYER_X)
             call apply_action_x_offset
-            ld (RAM_SAT_SHADOW + 1), a
+            ld (hl), a
+            inc hl
             ld a, (RAM_PLAYER_ACTION)
             call lookup_action_pattern
-            ld (RAM_SAT_SHADOW + 2), a
+            ld (hl), a
+            inc hl
             ld a, (RAM_PLAYER_ACTION)
+            push hl
             call lookup_action_color
-            ld (RAM_SAT_SHADOW + 3), a
-            ld a, 208
-            ld (RAM_SAT_SHADOW + 4), a
+            pop hl
+            ld (hl), a
+            inc hl
+
+            ld a, (RAM_ATTACK_TIMER)
+            or a
+            jr z, update_enemy_sprite
+            ld a, (RAM_ATTACK_Y)
+            ld (hl), a
+            inc hl
+            ld a, (RAM_ATTACK_X)
+            ld (hl), a
+            inc hl
+            ld a, SPRITE_PATTERN_ATTACK
+            ld (hl), a
+            inc hl
+            ld a, $0B
+            ld (hl), a
+            inc hl
+
+update_enemy_sprite:
+            ld a, (RAM_ENEMY_ACTIVE)
+            or a
+            jr z, finish_sprite_shadow
+            ld a, (RAM_ENEMY_Y)
+            ld (hl), a
+            inc hl
+            ld a, (RAM_ENEMY_X)
+            ld (hl), a
+            inc hl
+            ld a, SPRITE_PATTERN_ENEMY
+            ld (hl), a
+            inc hl
+            ld a, $06
+            ld (hl), a
+            inc hl
+
+finish_sprite_shadow:
+            ld a, SPRITE_END_Y
+            ld (hl), a
             ret
 
 apply_action_x_offset:
@@ -102,7 +160,18 @@ lookup_action_pattern:
             ret
 
 lookup_action_color:
+            ld b, a
+            ld a, (RAM_PLAYER_INVULN)
+            or a
+            jr z, lookup_action_color_normal
+            and $02
+            jr z, lookup_action_color_normal
+            ld a, $0F
+            ret
+
+lookup_action_color_normal:
             ld hl, player_action_colors
+            ld a, b
             ld e, a
             ld d, 0
             add hl, de
@@ -131,6 +200,66 @@ compute_name_address:
 
             ld de, NAME_TABLE
             add hl, de
+            ret
+
+render_debug_hud:
+            ld hl, NAME_TABLE
+            ld a, BG_TILE_A
+            ld bc, SCREEN_COLUMNS * 2
+            call FILVRM
+
+            ld a, (RAM_TRIGGER_EDGE)
+            and $01
+            ld hl, NAME_TABLE + 0
+            call write_debug_bar
+            ld a, (RAM_ATTACK_TIMER)
+            ld hl, NAME_TABLE + 4
+            call write_debug_bar
+            ld a, (RAM_ATTACK_ACTIVE)
+            and $01
+            ld hl, NAME_TABLE + 8
+            call write_debug_bar
+            ld a, (RAM_PLAYER_HP)
+            ld hl, NAME_TABLE + 12
+            call write_debug_bar
+            ld a, (RAM_PLAYER_INVULN)
+            ld hl, NAME_TABLE + 16
+            call write_debug_bar
+            ld a, (RAM_ENEMY_ACTIVE)
+            and $01
+            ld hl, NAME_TABLE + 20
+            call write_debug_bar
+
+            ld a, (RAM_SAT_SHADOW + 4)
+            ld hl, NAME_TABLE + SCREEN_COLUMNS + 0
+            call write_debug_bar
+            ld a, (RAM_SAT_SHADOW + 5)
+            ld hl, NAME_TABLE + SCREEN_COLUMNS + 6
+            call write_debug_bar
+            ld a, (RAM_SAT_SHADOW + 7)
+            ld hl, NAME_TABLE + SCREEN_COLUMNS + 12
+            call write_debug_bar
+            ld a, (RAM_ENEMY_X)
+            ld hl, NAME_TABLE + SCREEN_COLUMNS + 18
+            call write_debug_bar
+            ld a, (RAM_ENEMY_Y)
+            ld hl, NAME_TABLE + SCREEN_COLUMNS + 24
+            call write_debug_bar
+            ret
+
+write_debug_bar:
+            and $03
+            inc a
+            ld b, a
+debug_bar_loop:
+            ld a, BG_TILE_B
+            push bc
+            push hl
+            call WRTVRM
+            pop hl
+            pop bc
+            inc hl
+            djnz debug_bar_loop
             ret
 
 blank_pattern:
@@ -173,19 +302,34 @@ sprite_pattern_trigger:
             DB %01011010
             DB %10100101
 
-checkerboard_map:
-            DUP SCREEN_COLUMNS * SCREEN_ROWS
-                DB (((($ - checkerboard_map) / SCREEN_COLUMNS) + (($ - checkerboard_map) & (SCREEN_COLUMNS - 1))) & 1)
-            EDUP
+attack_pattern:
+            DB %11111100
+            DB %11111100
+            DB %11111100
+            DB %11111100
+            DB %11111100
+            DB %11111100
+            DB %11111100
+            DB %00000000
+
+enemy_pattern:
+            DB %00111100
+            DB %01111110
+            DB %11000011
+            DB %10111101
+            DB %10100101
+            DB %10111101
+            DB %01111110
+            DB %00111100
 
 checker_pattern:
             DB %11111111
-            DB %11111111
-            DB %11111111
-            DB %11111111
-            DB %11111111
-            DB %11111111
-            DB %11111111
+            DB %10000001
+            DB %10111101
+            DB %10100101
+            DB %10100101
+            DB %10111101
+            DB %10000001
             DB %11111111
 
 player_action_colors:
@@ -194,3 +338,4 @@ player_action_colors:
             DB $0C ; up
             DB $0A ; down
             DB $08 ; trigger
+            DB $05 ; land

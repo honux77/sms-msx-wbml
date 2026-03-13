@@ -41,7 +41,9 @@ Exit criteria:
 Current status:
 - A minimal `sjasmplus`-built cartridge ROM skeleton exists and boots through BIOS-oriented startup code.
 - The current skeleton now has a simple VDP-oriented frame loop with tile and sprite marker rendering.
-- Rendering still relies on BIOS helpers and is not yet using a game-ready shadow-buffer architecture.
+- Rendering still relies on BIOS helpers and is not yet using a fully game-ready shadow-buffer architecture.
+- Background, collision, and spawn data are now separated into a stage data file instead of being hardcoded directly in logic.
+- The player runtime now supports jump, gravity, landing, wall collision, ceiling collision, and respawn to stage spawn.
 
 ### Phase 4: Vertical Slice
 - Implement first-stage map streaming or loading.
@@ -86,7 +88,7 @@ Exit criteria:
 
 ## Immediate Tasks
 
-1. Expand ROM metadata tooling.
-2. Start a banked disassembly workspace with labeled notes.
-3. Identify stage 1 map and player state variables.
-4. Replace the text-mode MSX2+ skeleton with a VDP-oriented runtime base.
+1. Validate the current stage platforms and collision feel in `openMSX`.
+2. Add a stage loader layer so map/collision/spawn data can switch per stage.
+3. Identify stage 1 map and player state variables in the SMS ROM.
+4. Start replacing placeholder tile art and collision with extracted SMS-derived data.
